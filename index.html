@@ -148,6 +148,7 @@ summary .sv{font-weight:500;font-size:14px;color:var(--mute);margin-left:auto;ma
 .scroll::-webkit-scrollbar{display:none}
 .seg{display:flex;gap:6px}
 .seg .chip{flex:none}
+.chips .chip{max-width:100%;text-align:left;line-height:1.25;padding-top:8px;padding-bottom:8px}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav div{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(var(--nt,6),minmax(0,1fr))}
 nav button{border:0;background:none;min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--mute)}
@@ -335,6 +336,10 @@ body.welcome{padding-bottom:30px}
 input[type=tel],input[type=email]{width:100%;font-size:16px;border-radius:10px;border:0;background:var(--card2);padding:12px;min-height:48px}
 .wl{margin:0 0 6px;padding-left:20px}.wl li{margin-bottom:8px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.wh{position:relative;text-align:center;background:linear-gradient(180deg,var(--sage-l) 0%,var(--sage-l) 35%,rgba(0,0,0,0) 100%);margin:-20px -16px 14px;border-radius:0 0 32px 32px;padding:34px 28px 26px}
+.wh h1{font-size:30px;line-height:1.12;margin:6px 0 10px}.wh p{margin:0;font-size:16.5px;line-height:1.5;color:var(--mute)}
+.wh svg,.wh svg *{stroke:none!important}.wh svg.il{width:190px;height:140px;display:block;margin:0 auto 8px}
+.sn{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--sage-l);color:var(--sage-d);font-size:15px;font-weight:800;margin-right:10px;vertical-align:2px}
 </style>
 </head>
 <body>
@@ -350,7 +355,7 @@ input[type=tel],input[type=email]{width:100%;font-size:16px;border-radius:10px;b
 /* ============ Constantes et utilitaires ============ */
 /* Édition : 'perso' (Enola) ou 'test' (familles). La version test est générée par un script qui remplace cette ligne. */
 const CFG={edition:'test',key:'journal-sommeil-test-v1',sync:'journal-sommeil-test-sync',mem:false,ai:false,form:"",pro:null};
-const KEY=CFG.key, SCHEMA=1, TESTV=3;
+const KEY=CFG.key, SCHEMA=1, TESTV=5;
 const MIN=6e4,H=36e5;
 const $=s=>document.querySelector(s);
 const uid=()=>(self.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,9);
@@ -377,8 +382,9 @@ const O={
  side:[['G','Gauche'],['D','Droit'],['2','Les deux']],
  feedKind:[['normale','Tétée'],['mini','Mini-tétée'],['biberon','Biberon']],
  milk:[['mat','Lait maternel tiré'],['inf','Lait infantile'],['mix','Mélange']],
- feedMode:[['sein','Allaitement'],['bib','Biberon'],['mixte','Mixte']],
- accomp:[['oui','Oui, par un·e spécialiste'],['non','Non, en autonomie']],
+ feedMode:[['sein','Allaitement'],['bib','Biberon'],['mixte','Les deux']],
+ accomp:[['app','Oui, mon ou ma spécialiste m’envoie ici'],['hors','Oui, mais on échange en dehors de l’appli'],['envie','Non, mais j’aimerais être accompagné·e'],['non','Non, je préfère avancer seul·e']],
+ sexW:[['f','Une fille'],['m','Un garçon'],['n','Je préfère ne pas préciser']],
  tsize:[[1,'Normal'],[1.15,'Grand'],[1.3,'Très grand']],
  feedCtx:[['alim','Alimentation'],['endo','Endormissement'],['rendo','Rendormissement'],['nd','Non déterminé']],
  sleepKind:[['sieste','Sieste'],['coucher','Coucher du soir'],['rendo','Rendormissement nocturne']],
@@ -459,6 +465,7 @@ function migrate(d){
  if(typeof d.settings.fsAbandon==='boolean')d.settings.fsAbandon=d.settings.fsAbandon?1:0;
  d.protocol=d.protocol&&Array.isArray(d.protocol.phases)?d.protocol:defProtocol();
  d.firsts=Array.isArray(d.firsts)?d.firsts:[];
+ if(d.settings.accomp==='oui')d.settings.accomp='app';
  if(!Array.isArray(d.settings.carers))d.settings.carers=CFG.edition==='test'&&!d.events.length?[]:[{c:'maman',l:'Maman'},{c:'papa',l:'Papa'},{c:'mamie',l:'Mamie'}];
  return d;
 }
@@ -963,7 +970,7 @@ function vToday(){
  const tw=tiredSinceWake();
  const ab=`<div class="grp acts">${acts.map(([k,l])=>{const r=k==='tired'&&tw.length?fmtT(tw[tw.length-1].t):'';return `<button class="lrow qa ${k}${sug===k?' sug':''}" data-a="q" data-q="${k}">${ic(k)}<span class="lt">${l}</span>${sug===k?'<span class="pill">Suggéré</span>':r?`<span class="lr">${r}</span>`:''}${ic('plus')}</button>`}).join('')}</div>`;
  const SH=(t,r='')=>`<div class="sech"><span>${t}</span>${r}</div>`;
- return `<div class="top"><div><div class="eyebrow">${dayLong(L)}${age?' · '+age:''}</div><h1>${esc(S.settings.name||'Bébé')}</h1></div></div>${storageOK?'':'<p class="warn">Le stockage local est indisponible : les données ne seront pas conservées.</p>'}${hero}${aiDue()?`<div class="grp aid" style="margin-top:16px"><button class="lrow" data-a="ai" data-v="point">${ic('ai')}<span class="lt">Point régulier disponible<small>${S.settings.aiFreq>1?S.settings.aiFreq+' derniers jours':'Dernières 24 h'} · avec ${aiName()}</small></span>${ic('chev')}</button><button class="lrow" data-a="aisnooze"><span class="lt" style="padding-left:38px;color:var(--mute);font-weight:500">Plus tard</span></button></div>`:''}${RO?'':SH('Noter')+ab}${SH('Aujourd’hui')}${resume}${proOn()&&!RO?`<div class="grp" style="margin-top:12px"><button class="lrow qa" data-a="procontact">${ic('msg')}<span class="lt">Contacter ${esc(proLbl())}<small>${proHas()?'WhatsApp, SMS ou e-mail, avec le résumé du jour':'À configurer : ses coordonnées'}</small></span>${ic('chev')}</button></div>`:''}${SH('Journée en cours')}<div class="card">${frise(L)}${legendH()}</div>${SH('Chronologie',`<button class="lnk" data-a="add" data-j="${L}">Ajouter</button>`)}<div class="card cl">${chrono(L)}</div>${ctxCard(L,false)}${CFG.form&&!RO?`<p style="text-align:center;margin:18px 0 4px"><a class="lnk" style="padding:0" href="${esc(CFG.form)}" target="_blank" rel="noopener">Donner mon avis sur l’application</a></p>`:''}`;
+ return `<div class="top"><div><div class="eyebrow">${dayLong(L)}${age?' · '+age:''}</div><h1>${esc(S.settings.name||'Bébé')}</h1></div></div>${storageOK?'':'<p class="warn">Le stockage local est indisponible : les données ne seront pas conservées.</p>'}${hero}${aiDue()?`<div class="grp aid" style="margin-top:16px"><button class="lrow" data-a="ai" data-v="point">${ic('ai')}<span class="lt">Point régulier disponible<small>${S.settings.aiFreq>1?S.settings.aiFreq+' derniers jours':'Dernières 24 h'} · avec ${aiName()}</small></span>${ic('chev')}</button><button class="lrow" data-a="aisnooze"><span class="lt" style="padding-left:38px;color:var(--mute);font-weight:500">Plus tard</span></button></div>`:''}${RO?'':SH('Noter')+ab}${SH('Aujourd’hui')}${resume}${!RO&&CFG.edition==='test'&&ACC()==='envie'?wantCard():''}${proRow()&&!RO?`<div class="grp" style="margin-top:12px"><button class="lrow qa" data-a="procontact">${ic('msg')}<span class="lt">Contacter ${esc(proLbl())}<small>${proHas()?'WhatsApp, SMS ou e-mail, avec le résumé du jour':'À configurer : ses coordonnées'}</small></span>${ic('chev')}</button></div>`:''}${SH('Journée en cours')}<div class="card">${frise(L)}${legendH()}</div>${SH('Chronologie',`<button class="lnk" data-a="add" data-j="${L}">Ajouter</button>`)}<div class="card cl">${chrono(L)}</div>${ctxCard(L,false)}${CFG.form&&!RO?`<p style="text-align:center;margin:18px 0 4px"><a class="lnk" style="padding:0" href="${esc(CFG.form)}" target="_blank" rel="noopener">Donner mon avis sur l’application</a></p>`:''}`;
 }
 
 
@@ -1077,16 +1084,26 @@ async function shareMedia(id){
 let RO=null;
 function vWelcome(){
  const s=S.settings;
- return `<div class="top"><div><div class="eyebrow">Bienvenue</div><h1>Journal de sommeil</h1></div></div>
- <p class="sub" style="margin:6px 4px 16px">Notez le sommeil et les repas de votre bébé en quelques secondes, et suivez son évolution, seul·e ou avec un·e spécialiste du sommeil.</p>
- <div class="card"><div class="fld"><div class="fl">Prénom du bébé</div><input type="text" data-c="str" ${A('set','','name')} value="${esc(s.name||'')}" autocomplete="off"></div>
- <div class="fld"><div class="fl">Date de naissance</div><input type="date" data-c="str" ${A('set','','birth')} value="${esc(s.birth||'')}" max="${today()}"></div>
- ${fieldHTML('set','',s,{k:'accomp',t:'one',o:'accomp',l:'Êtes-vous accompagné·e par un·e spécialiste du sommeil ?'})}
- ${fieldHTML('set','',s,{k:'sex',t:'one',o:'sex',l:'Pour les accords dans l’application (facultatif)'})}<div class="fld"><div class="fl">Personnes qui accompagnent le bébé (séparées par des virgules)</div><input type="text" data-c="carers" value="${esc(carersTxt())}" placeholder="ex. Léa, Sam, Mamie, Nounou" autocomplete="off" aria-label="Personnes qui accompagnent le bébé"></div>${fieldHTML('set','',s,{k:'feedMode',t:'one',o:'feedMode',l:'Alimentation'})}<div class="fld"><div class="fl">Né·e avant terme ? Date du terme prévu (facultatif, pour l’âge corrigé)</div><input type="date" data-c="str" ${A('set','','due')} value="${esc(s.due||'')}" aria-label="Date du terme prévu"></div></div>
- <div class="card"><h2>Avant de commencer</h2><ul class="wl"><li>Ceci est une <b>version de test</b>, qui peut encore évoluer et contenir des erreurs.</li><li>L’application <b>ne remplace pas un avis médical</b>. En cas d’inquiétude, parlez-en à votre médecin ou à votre pédiatre.</li><li>Vos relevés restent <b>uniquement sur ce téléphone</b>. Ils ne sont transmis à personne, sauf quand vous choisissez de les envoyer (à un·e spécialiste, à votre pédiatre…).</li><li>Pensez à <b>sauvegarder</b> de temps en temps (Paramètres).</li></ul>
- <button class="chip${s.consent?' on':''}" style="margin-top:6px" data-a="consent">${s.consent?'✓ ':''}J’ai lu et je suis d’accord</button></div>
- <button class="btn pri wide" style="min-height:52px;margin-top:4px" data-a="start">Commencer</button>
- <div class="card" style="margin-top:22px"><h2>Vous êtes spécialiste du sommeil ?</h2><p class="sub" style="margin:0 0 10px">Inutile de remplir ce qui précède : ouvrez directement le fichier .json qu’une famille vous a envoyé, en lecture seule.</p><label class="btn wide" style="display:grid;place-items:center">Ouvrir les relevés d’une famille<input type="file" accept=".json,application/json" data-c="proopen" style="display:none"></label></div>`;
+ return `<div class="wh"><svg class="il" viewBox="0 0 190 140"><defs><mask id="cm"><rect width="190" height="140" fill="#fff"/><circle cx="118" cy="44" r="40" fill="#000"/></mask></defs>
+<ellipse cx="95" cy="112" rx="70" ry="10" fill="#e6efe9"/>
+<circle cx="88" cy="66" r="46" fill="#3d7a5c" mask="url(#cm)"/>
+<path d="M58 70q5 5 10 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" style="stroke:#fff!important"/>
+<circle cx="57" cy="80" r="4.5" fill="#e9a38f" opacity=".7"/>
+<path d="M60 92h50a14 14 0 0 0 0-28 18 18 0 0 0-34-4 12 12 0 0 0-16 32z" fill="#fff" transform="translate(40 18) scale(.9)"/>
+<path d="M14 98h40a11 11 0 0 0 0-22 14 14 0 0 0-27-3 10 10 0 0 0-13 25z" fill="#fff"/>
+<g fill="#d7a64a"><path d="M150 22l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><circle cx="30" cy="30" r="3"/><circle cx="168" cy="64" r="2.5"/><circle cx="126" cy="10" r="2"/></g>
+<text x="128" y="62" font-size="15" font-weight="800" fill="#56649e" font-family="Mulish">z</text><text x="140" y="50" font-size="11" font-weight="800" fill="#56649e" font-family="Mulish">z</text></svg><h1>Journal du sommeil</h1><p>Chaque bébé a son rythme, ensemble, découvrons celui du vôtre, en toute bienveillance, une nuit après l’autre.</p></div>
+ <div class="card"><h2><span class="sn">1</span>Votre bébé</h2><div class="fld"><div class="fl">Comment s’appelle votre bébé ?</div><input type="text" data-c="str" ${A('set','','name')} value="${esc(s.name||'')}" autocomplete="off" placeholder="Son prénom" aria-label="Prénom du bébé"></div>
+ <div class="fld"><div class="fl">Sa date de naissance</div><input type="date" data-c="str" ${A('set','','birth')} value="${esc(s.birth||'')}" max="${today()}" aria-label="Date de naissance"></div>
+ ${fieldHTML('set','',s,{k:'sex',t:'one',o:'sexW',l:'Votre bébé est'})}
+ <div class="fld"><div class="fl">Une naissance avant terme ? Date prévue de l’accouchement (facultatif)</div><input type="date" data-c="str" ${A('set','','due')} value="${esc(s.due||'')}" aria-label="Date prévue de l’accouchement"></div></div>
+ <div class="card"><h2><span class="sn">2</span>Votre quotidien</h2><div class="fld"><div class="fl">Qui s’en occupe au quotidien ? (prénoms, séparés par des virgules)</div><input type="text" data-c="carers" value="${esc(carersTxt())}" placeholder="ex. Léa, Sam, Mamie, Nounou" autocomplete="off" aria-label="Qui s’en occupe au quotidien"></div>
+ ${fieldHTML('set','',s,{k:'feedMode',t:'one',o:'feedMode',l:'Côté repas'})}
+ ${fieldHTML('set','',s,{k:'accomp',t:'one',o:'accomp',l:'Quelqu’un vous accompagne pour le sommeil de votre bébé ?'})}</div>
+ <div class="card"><h2><span class="sn">3</span>Bon à savoir</h2><ul class="wl"><li>C’est une <b>version de test</b> : elle s’améliore grâce à vos retours, et peut encore avoir quelques imperfections.</li><li>Elle vous aide à y voir clair, mais <b>ne remplace pas un avis médical</b>. Au moindre doute, votre médecin ou votre pédiatre reste la bonne personne.</li><li>Vos relevés <b>restent sur votre téléphone</b>. Ils ne partent nulle part sans que vous le décidiez.</li><li>Pensez à faire une <b>sauvegarde</b> de temps en temps (dans Paramètres).</li></ul>
+ <button class="chip${s.consent?' on':''}" style="margin-top:6px" data-a="consent">${s.consent?'✓ ':''}C’est noté, ça me va</button></div>
+ <button class="btn pri wide" style="min-height:52px;margin-top:4px" data-a="start">C’est parti</button>
+ <p class="sub" style="text-align:center;margin:22px 0 8px">Vous êtes spécialiste du sommeil ? <button class="lnk" style="padding:8px 2px;white-space:nowrap" data-a="prowelcome">Cliquez ici</button></p>`;
 }
 function vRO(){
  return `<h1>Lecture seule</h1><div class="card"><p>Vous consultez les relevés ${esc((S.settings.name?deN(S.settings.name):'d’une famille'))}${S.exportedAt?' envoyés le '+esc(new Date(S.exportedAt).toLocaleDateString('fr-FR',{day:'numeric',month:'long'})):''}. Rien ne peut être modifié, et vos propres données ne sont pas touchées.</p><button class="btn pri wide" data-a="roclose">Revenir à mes données</button></div>`;
@@ -1113,7 +1130,9 @@ const formCard=()=>CFG.form?`<div class="card"><h2>Version de test</h2><p class=
 
 
 /* ============ Contacter le ou la spécialiste ============ */
-const proOn=()=>CFG.edition==='test'&&S.settings.accomp!=='non';
+const ACC=()=>({oui:'app','':'app'})[S.settings.accomp||'']||S.settings.accomp;
+const proOn=()=>CFG.edition==='test'&&['app','hors'].includes(ACC());
+const proRow=()=>CFG.edition==='test'&&ACC()==='app';
 const proLbl=()=>S.settings.proName||'mon ou ma spécialiste';
 const proHas=()=>{const s=S.settings;return !!(s.proTel||s.proMail)};
 function waNum(t){let d=String(t||'').replace(/[^\d+]/g,'');if(d.startsWith('+'))return d.slice(1);if(d.startsWith('00'))return d.slice(2);if(d.length===10&&d.startsWith('0'))return '33'+d.slice(1);return d}
@@ -1136,6 +1155,7 @@ function proDialog(){
  if(tel)L.push([`tel:${tel}`,'Appeler']);
  showDialog(`<p style="margin-bottom:4px"><b>Contacter ${esc(proLbl())}</b></p><p class="sub" style="margin:0 0 12px">Le message est prérempli avec un résumé du jour : complétez-le avant d’envoyer.</p><div class="grp in" style="margin-bottom:10px">${L.map(([u,l])=>`<a class="lrow" style="text-decoration:none" href="${esc(u)}" target="_blank" rel="noopener" data-a="dlglater">${ic(l==='Appeler'?'phone':l==='E-mail'?'mail':'msg')}<span class="lt">${l}</span>${ic('chev')}</a>`).join('')}</div><button class="btn wide" style="margin-bottom:8px" data-a="topro">Envoyer aussi mes relevés (fichiers)</button><button class="btn wide" data-a="dlgno">Fermer</button>`);
 }
+const wantCard=()=>{const s=S.settings;return proHas()?`<div class="grp" style="margin-top:12px"><button class="lrow qa" data-a="procontact">${ic('msg')}<span class="lt">Être accompagné·e${s.proName?' par '+esc(s.proName):''}<small>Spécialiste du sommeil partenaire · WhatsApp, SMS ou e-mail</small></span>${ic('chev')}</button></div>`:`<div class="card" style="margin-top:12px"><h2>Être accompagné·e</h2><p class="sub" style="margin:0">Bientôt, l’application vous proposera des spécialistes du sommeil partenaires. En attendant, vos relevés seront précieux le jour où vous en consulterez un·e : ils racontent vos nuits mieux que la mémoire.</p></div>`};
 const proContactCard=()=>{const s=S.settings;return `<div class="card" id="procard"><h2>Spécialiste qui vous suit</h2><p class="sub" style="margin:0 0 10px">Ses coordonnées servent au bouton « Contacter ». Elles restent sur ce téléphone.</p>
  <div class="fld"><div class="fl">Prénom ou nom</div><input type="text" data-c="str" ${A('set','','proName')} value="${esc(s.proName||'')}" autocomplete="off"></div>
  <div class="fld"><div class="fl">Téléphone (WhatsApp, SMS)</div><input type="tel" inputmode="tel" data-c="str" ${A('set','','proTel')} value="${esc(s.proTel||'')}" placeholder="06 12 34 56 78"></div>
@@ -1251,7 +1271,7 @@ function vSet(){
  const s=S.settings;const lb=s.lastBackup?Math.floor((Date.now()-s.lastBackup)/(24*H)):null;
  const num=(k,l,min,max,unit)=>`<div class="fld"><div class="fl">${l}</div><div class="row"><input type="number" inputmode="numeric" min="${min}" max="${max}" data-c="num" ${A('set','',k)} value="${s[k]}" style="width:110px"><span class="sub">${unit}</span></div></div>`;
  const ks=rangeKeys();
- return `<h1>Paramètres</h1><p class="sub" style="margin:0 2px 12px">Les données restent sur cet appareil. Aucune connexion n’est nécessaire.</p>${formCard()}${CFG.edition==='test'?`<div class="card"><h2>Accompagnement</h2>${fieldHTML('set','',S.settings,{k:'accomp',t:'one',o:'accomp',l:'Êtes-vous accompagné·e par un·e spécialiste du sommeil ?'})}<p class="note">${proOn()?'Le bouton « Contacter » apparaît sur l’écran Aujourd’hui.':'L’application fonctionne entièrement sans spécialiste. Vous pourrez en ajouter un·e à tout moment.'}</p></div>`+(proOn()?proContactCard():'')+proCard():''}
+ return `<h1>Paramètres</h1><p class="sub" style="margin:0 2px 12px">Les données restent sur cet appareil. Aucune connexion n’est nécessaire.</p>${formCard()}${CFG.edition==='test'?`<div class="card"><h2>Accompagnement</h2>${fieldHTML('set','',S.settings,{k:'accomp',t:'one',o:'accomp',l:'Quelqu’un vous accompagne pour le sommeil de votre bébé ?'})}<p class="note">${({app:'Le bouton « Contacter » apparaît sur l’écran Aujourd’hui.',hors:'Renseignez ses coordonnées ci-dessous pour lui envoyer vos relevés facilement.',envie:'Une carte « Être accompagné·e » apparaît sur l’écran Aujourd’hui.',non:'L’application fonctionne entièrement sans spécialiste. Vous pourrez changer d’avis à tout moment.'})[ACC()]||''}</p></div>`+(proOn()?proContactCard():'')+proCard():''}
  <div class="card"><h2>Export</h2>
   <div class="scroll" style="margin-bottom:10px"><div class="seg">${[[1,'Jour'],[7,'7 jours'],[14,'14 jours'],[30,'30 jours'],['custom','Période']].map(([m,l])=>`<button class="chip${P.mode===m?' on':''}" data-a="pmode" data-v="${m}">${l}</button>`).join('')}</div></div>
   ${P.mode==='custom'?`<div class="g2"><label class="sub">Du<input type="date" data-c="pfrom" value="${P.from}"></label><label class="sub">Au<input type="date" data-c="pto" value="${P.to}"></label></div>`:''}
@@ -1263,7 +1283,7 @@ function vSet(){
  <div class="card"><h2>Sauvegarde automatique</h2>${syOn()?`<p>${SY.err?`<span class="warn">${esc(SY.err)}</span>`:'Active'}<br><span class="sub">Dépôt privé ${esc(SY.repo)} · ${SY.last?'dernière sauvegarde '+(Date.now()-SY.last<MIN?'à l’instant':'il y a '+fmtD(Date.now()-SY.last)):'pas encore de sauvegarde'}${SY.dirty?' · modifications en attente':''}</span></p><div class="g2"><button class="btn pri" data-a="sypush">Sauvegarder maintenant</button><button class="btn" data-a="syrestore">Restaurer</button></div><button class="btn wide danger" style="margin-top:4px" data-a="syoff">Désactiver</button>`:`<p class="sub">Copie automatique des données dans un dépôt GitHub <b>privé</b>, quelques secondes après chaque saisie, dès qu’il y a du réseau.</p><div class="fld"><div class="fl">Dépôt privé (nom/dépôt)</div><input type="text" id="syRepo" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Mailys210/sommeil-donnees" value="${esc(SY.repo||'')}"></div><div class="fld"><div class="fl">Clé d’accès GitHub</div><input type="password" id="syTok" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"></div><button class="btn pri wide" data-a="syon">Activer</button><p class="note">La clé reste sur ce téléphone et n’apparaît dans aucun export.</p>`}</div>
  <div class="card"><h2>Sauvegarde manuelle (fichier)</h2><p class="sub">${lb==null?'Aucune sauvegarde fichier pour l’instant.':'Dernière sauvegarde fichier il y a '+lb+' jour'+(lb>1?'s':'')+'.'} ${syOn()?'Facultative tant que la sauvegarde automatique est active.':'Pensez à en faire une chaque semaine (fichier JSON à garder dans Fichiers ou iCloud).'}</p>
   <div class="g2"><button class="btn pri" data-a="backup">Sauvegarder</button><label class="btn" style="display:grid;place-items:center">Restaurer<input type="file" accept="application/json,.json" data-c="restore" hidden></label></div></div>
- <div class="card"><h2>Bébé</h2><div class="fld"><div class="fl">Prénom</div><input type="text" data-c="str" ${A('set','','name')} value="${esc(s.name)}"></div><div class="fld"><div class="fl">Date de naissance (pour l’âge dans les bilans)</div><input type="date" data-c="str" ${A('set','','birth')} value="${esc(s.birth)}"></div>${fieldHTML('set','',s,{k:'sex',t:'one',o:'sex',l:'Accords dans l’application'})}<div class="fld"><div class="fl">Personnes qui accompagnent le bébé (séparées par des virgules)</div><input type="text" data-c="carers" value="${esc(carersTxt())}" placeholder="ex. Léa, Sam, Mamie, Nounou" autocomplete="off" aria-label="Personnes qui accompagnent le bébé"></div>${fieldHTML('set','',s,{k:'feedMode',t:'one',o:'feedMode',l:'Alimentation'})}<div class="fld"><div class="fl">Né·e avant terme ? Date du terme prévu (facultatif, pour l’âge corrigé)</div><input type="date" data-c="str" ${A('set','','due')} value="${esc(s.due||'')}" aria-label="Date du terme prévu"></div></div>
+ <div class="card"><h2>Bébé</h2><div class="fld"><div class="fl">Prénom</div><input type="text" data-c="str" ${A('set','','name')} value="${esc(s.name)}"></div><div class="fld"><div class="fl">Date de naissance (pour l’âge dans les bilans)</div><input type="date" data-c="str" ${A('set','','birth')} value="${esc(s.birth)}"></div>${fieldHTML('set','',s,{k:'sex',t:'one',o:'sexW',l:'Votre bébé est'})}<div class="fld"><div class="fl">Qui s’en occupe au quotidien ? (prénoms, séparés par des virgules)</div><input type="text" data-c="carers" value="${esc(carersTxt())}" placeholder="ex. Léa, Sam, Mamie, Nounou" autocomplete="off" aria-label="Personnes qui accompagnent le bébé"></div>${fieldHTML('set','',s,{k:'feedMode',t:'one',o:'feedMode',l:'Alimentation'})}<div class="fld"><div class="fl">Une naissance avant terme ? Date prévue de l’accouchement (facultatif, pour l’âge corrigé)</div><input type="date" data-c="str" ${A('set','','due')} value="${esc(s.due||'')}" aria-label="Date du terme prévu"></div></div>
  <div class="card"><h2>Lisibilité</h2>${fieldHTML('set','',s,{k:'tsize',t:'one',o:'tsize',n:1,l:'Taille du texte'})}</div>
  <div class="card"><h2>Définitions des calculs</h2>
   ${num('fsMax','Faux départ : sommeil du coucher plus court que',5,180,'min, suivi d’un réveil, avant le bloc principal')}
@@ -1278,7 +1298,7 @@ function vSet(){
  <div class="fld" style="margin:0"><div class="fl">Assistant utilisé</div><div class="chips">${[['claude','Claude'],['chatgpt','ChatGPT']].map(([v,l])=>`<button class="chip${(s.aiApp||'claude')===v?' on':''}" data-a="aiapp" data-v="${v}">${l}</button>`).join('')}</div></div></div>${CFG.ai?'':'-->'}
  <div class="card"><h2>Affichage</h2>${fieldHTML('set','',s,{k:'theme',t:'one',o:'theme',l:'Mode sombre'})}${s.theme==='hour'?`<div class="g2"><label class="fl">Sombre à partir de<input type="time" data-c="str" ${A('set','','darkFrom')} value="${esc(s.darkFrom)}"></label><label class="fl">Clair à partir de<input type="time" data-c="str" ${A('set','','darkTo')} value="${esc(s.darkTo)}"></label></div>`:''}<p class="note">Actuellement : mode ${isDark()?'sombre':'clair'}.</p></div>
  <div class="card"><h2>Données</h2><p class="sub">${S.events.length} événements enregistrés. Stockage ${storageOK?'actif':'indisponible'} sur cet appareil.</p><button class="btn danger wide" data-a="wipe">Effacer toutes les données</button></div>${roCard()}<div style="display:none"></div>
- <p class="note" style="text-align:center">Journal de sommeil · ${CFG.edition==='test'?'version test '+TESTV:'version 17'} · format de données ${SCHEMA}</p>`;
+ <p class="note" style="text-align:center">Journal de sommeil · ${CFG.edition==='test'?'version test '+TESTV:'version 19'} · format de données ${SCHEMA}</p>`;
 }
 O.theme=[['hour','Selon l’heure'],['system','Comme l’iPhone'],['light','Toujours clair'],['dark','Toujours sombre']];
 
@@ -1427,8 +1447,9 @@ document.addEventListener('click',ev=>{
  if(RO&&(d.o||(b.closest('#shB')&&a!=='close')||['q','add','del','fiadd','phcur','wipe','restore','backup','undo','aisnooze','resleep','obsadd','obsdel','trdel','tradd','syon','syoff','consent','start'].includes(a))){toast('Lecture seule : rien ne peut être modifié');return}
  const obj=d.o?getObj(d.o,d.id):null;
  switch(a){
+  case 'prowelcome':showDialog(`<p style="margin-bottom:4px"><b>Espace spécialiste</b></p><p class="sub" style="margin:0 0 12px">Ouvrez le fichier .json qu’une famille vous a envoyé : vous verrez ses relevés, sa frise et ses statistiques, en lecture seule. Rien d’autre à remplir.</p><label class="btn pri wide" style="display:grid;place-items:center;margin-bottom:8px">Ouvrir les relevés d’une famille<input type="file" accept=".json,application/json" data-c="proopen" style="display:none"></label><button class="btn wide" data-a="dlgno">Fermer</button>`);return;
   case 'consent':S.settings.consent=!S.settings.consent;save();render();return;
-  case 'start':{const s=S.settings;if(!s.name||!s.name.trim()){toast('Indiquez le prénom du bébé');return}if(!s.consent){toast('Merci de lire et d’accepter les informations');return}s.onboarded=true;save();tab='today';render();scrollTo(0,0);return}
+  case 'start':{const s=S.settings;if(!s.name||!s.name.trim()){toast('Il manque juste le prénom de votre bébé');return}if(!s.consent){toast('Un petit coup d’œil à « Bon à savoir » avant de commencer');return}s.onboarded=true;save();tab='today';render();scrollTo(0,0);return}
   case 'topro':closeDialog();shareToPro();return;
   case 'procontact':proDialog();return;
   case 'roclose':roClose();return;
@@ -1510,7 +1531,7 @@ let txtT,txtP=false;
 document.addEventListener('input',ev=>{const el=ev.target;if(el.dataset.c!=='txt'||RO)return;const obj=getObj(el.dataset.o,el.dataset.id);setPath(obj,el.dataset.k,el.value||null);txtP=true;clearTimeout(txtT);txtT=setTimeout(()=>{txtP=false;save()},400)});
 document.addEventListener('change',ev=>{
  const el=ev.target,c=el.dataset.c;if(!c)return;
- if(c==='proopen'){const f=el.files[0];el.value='';if(!f)return;f.text().then(t=>{let d;try{d=JSON.parse(t)}catch(e){toast('Fichier illisible');return}if(!d||!Array.isArray(d.events)){toast('Ce fichier n’est pas un relevé de l’application');return}roOpen(d)});return}
+ if(c==='proopen'){const f=el.files[0];el.value='';if(!f)return;closeDialog();f.text().then(t=>{let d;try{d=JSON.parse(t)}catch(e){toast('Fichier illisible');return}if(!d||!Array.isArray(d.events)){toast('Ce fichier n’est pas un relevé de l’application');return}roOpen(d)});return}
  if(RO)return;
  if(c==='txt'){save();return}
  if(c==='carers'){setCarers(el.value);save();render();return}
