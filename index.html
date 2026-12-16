@@ -355,7 +355,7 @@ input[type=tel],input[type=email]{width:100%;font-size:16px;border-radius:10px;b
 /* ============ Constantes et utilitaires ============ */
 /* Édition : 'perso' (Enola) ou 'test' (familles). La version test est générée par un script qui remplace cette ligne. */
 const CFG={edition:'test',key:'journal-sommeil-test-v1',sync:'journal-sommeil-test-sync',mem:false,ai:false,form:"",pro:null};
-const KEY=CFG.key, SCHEMA=1, TESTV=5;
+const KEY=CFG.key, SCHEMA=1, TESTV=8;
 const MIN=6e4,H=36e5;
 const $=s=>document.querySelector(s);
 const uid=()=>(self.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,9);
@@ -396,7 +396,8 @@ const O={
  diff:[[1,'Rapide et paisible'],[2,'Légère agitation, facilement apaisée'],[3,'Alternance entre calme et agitation'],[4,'Laborieux, plusieurs interventions'],[5,'Très difficile ou tentative abandonnée']],
  outcome:[['ok','Réussie'],['abandon','Abandonnée']],
  place:[['lit','Lit bébé'],['cododo','Berceau cododo'],['lit_parents','Lit partagé'],['bras','Bras'],['portebb','Porte-bébé'],['sein','Sein'],['poussette','Poussette'],['cosy','Cosy'],['voiture','Voiture'],['hamac','Hamac'],['autre','Autre']],
- tres:[['ok','Réussi'],['imm','Réveil immédiat'],['diff','Réveil différé']],
+ tres:[['ok','Réussi'],['back','Raté, mais rendormie aussitôt'],['imm','Réveil immédiat'],['diff','Réveil différé']],
+ resume:[['sein','Sein'],['bras','Bras'],['berce','Bercement'],['sucette','Sucette'],['main','Main posée'],['autre','Autre']],
  wakeType:[['spont','Spontané'],['provo','Provoqué']],
  wakeMood:[['sourit','Souriante'],['calme','Calme'],['raleuse','Râleuse'],['agitee','Agitée'],['pleurs','Pleurs'],['fatiguee','Encore fatiguée']],
  wakeCause:[['bruit','Bruit'],['regurg','Régurgitation'],['mouv','Mouvement'],['transfert','Transfert'],['inconnue','Inconnue'],['autre','Autre']],
@@ -465,6 +466,7 @@ function migrate(d){
  if(typeof d.settings.fsAbandon==='boolean')d.settings.fsAbandon=d.settings.fsAbandon?1:0;
  d.protocol=d.protocol&&Array.isArray(d.protocol.phases)?d.protocol:defProtocol();
  d.firsts=Array.isArray(d.firsts)?d.firsts:[];
+ d.gone=Array.isArray(d.gone)?d.gone:[];
  if(d.settings.accomp==='oui')d.settings.accomp='app';
  if(!Array.isArray(d.settings.carers))d.settings.carers=CFG.edition==='test'&&!d.events.length?[]:[{c:'maman',l:'Maman'},{c:'papa',l:'Papa'},{c:'mamie',l:'Mamie'}];
  return d;
@@ -776,6 +778,7 @@ function fieldHTML(o,id,obj,fd,k=fd.k){
     ${timeRow(o,id,obj,{l:'Heure du transfert',est:1},`transfers.${i}.t`)}
     ${fieldHTML(o,id,obj,{t:'one',o:'tres',l:'Résultat'},`transfers.${i}.res`)}
     ${t.res==='diff'?timeRow(o,id,obj,{l:'Heure du réveil'},`transfers.${i}.wakeAt`):''}
+    ${t.res==='back'?fieldHTML(o,id,obj,{t:'one',o:'resume',l:'Rendormie avec (facultatif)'},`transfers.${i}.how`)+'<p class="sub" style="margin:-4px 0 10px">Le sommeil continue. Notez une nouvelle tentative quand vous réessayez.</p>':''}
     ${t.res==='imm'||(t.res==='diff'&&t.wakeAt!=null)?`<p class="trfail">Transfert raté : le sommeil s’arrête à ${fmtT(t.res==='imm'?t.t:t.wakeAt)}.</p><button class="btn wide pri" style="margin-bottom:10px" data-a="resleep" data-id="${esc(id)}">Elle se rendort → nouveau sommeil</button>`:''}
     ${fieldHTML(o,id,obj,{t:'one',o:'yn',n:1,l:'Intervention nécessaire'},`transfers.${i}.inter`)}</div>`).join('')+`<button class="btn wide" data-a="tradd" data-id="${esc(id)}">+ Tentative de transfert</button>${tr.length?'':'<p class="sub">Plusieurs tentatives peuvent être notées pour un même endormissement.</p>'}`}
   case 'feedbtn':return `<div class="fld"><button class="btn wide" data-a="nightfeed" data-id="${esc(id)}">+ ${FW(0)} pendant ce réveil</button></div>`;
@@ -906,7 +909,7 @@ function epText(e){
  if(e.asleepAt!=null)p.push('endormie '+(e.asleepAtEst?'≈':'')+fmtT(e.asleepAt));else if(e.asleepAtUnk)p.push('endormissement : heure inconnue');
  if(e.diff)p.push('difficulté '+e.diff+'/5');
  if(e.place)p.push(lab('place',e.place).toLowerCase());
- (e.transfers||[]).forEach(t=>p.push((t.res==='imm'||t.res==='diff'?'transfert raté ':'transfert ')+fmtT(t.t)+(t.res?' : '+lab('tres',t.res).toLowerCase():'')));
+ (e.transfers||[]).forEach(t=>p.push((t.res==='imm'||t.res==='diff'||t.res==='back'?'transfert raté ':'transfert ')+fmtT(t.t)+(t.res?' : '+lab('tres',t.res).toLowerCase()+(t.how?' ('+lab('resume',t.how).toLowerCase()+')':''):'')));
  if(e.suite)p.unshift('reprise après transfert raté');
  if(e.wakeAt!=null)p.push('réveil '+(e.wakeAtEst?'≈':'')+fmtT(e.wakeAt));
  return p.join(' · ');
@@ -1082,6 +1085,12 @@ async function shareMedia(id){
 
 /* ============ Version test : accueil, avis, envoi au ou à la spécialiste, lecture seule ============ */
 let RO=null;
+const isStandalone=()=>!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches));
+function installHint(){
+ if(isStandalone())return '';
+ const ios=/iPhone|iPad|iPod/.test(navigator.userAgent);
+ return `<div class="card" style="border:1.5px solid var(--sage-l)"><h2>Pour l’avoir comme une appli</h2><p class="sub" style="margin:0">${ios?'Touchez le bouton <b>Partager</b> (le carré avec une flèche), puis <b>« Sur l’écran d’accueil »</b>. Ouvrez ensuite l’appli depuis sa nouvelle icône.':'Touchez le menu <b>⋮</b> du navigateur, puis <b>« Ajouter à l’écran d’accueil »</b> ou <b>« Installer l’application »</b>. Ouvrez ensuite l’appli depuis sa nouvelle icône.'}</p></div>`;
+}
 function vWelcome(){
  const s=S.settings;
  return `<div class="wh"><svg class="il" viewBox="0 0 190 140"><defs><mask id="cm"><rect width="190" height="140" fill="#fff"/><circle cx="118" cy="44" r="40" fill="#000"/></mask></defs>
@@ -1093,28 +1102,90 @@ function vWelcome(){
 <path d="M14 98h40a11 11 0 0 0 0-22 14 14 0 0 0-27-3 10 10 0 0 0-13 25z" fill="#fff"/>
 <g fill="#d7a64a"><path d="M150 22l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><circle cx="30" cy="30" r="3"/><circle cx="168" cy="64" r="2.5"/><circle cx="126" cy="10" r="2"/></g>
 <text x="128" y="62" font-size="15" font-weight="800" fill="#56649e" font-family="Mulish">z</text><text x="140" y="50" font-size="11" font-weight="800" fill="#56649e" font-family="Mulish">z</text></svg><h1>Journal du sommeil</h1><p>Chaque bébé a son rythme, ensemble, découvrons celui du vôtre, en toute bienveillance, une nuit après l’autre.</p></div>
- <div class="card"><h2><span class="sn">1</span>Votre bébé</h2><div class="fld"><div class="fl">Comment s’appelle votre bébé ?</div><input type="text" data-c="str" ${A('set','','name')} value="${esc(s.name||'')}" autocomplete="off" placeholder="Son prénom" aria-label="Prénom du bébé"></div>
+ ${installHint()}<div class="card"><h2><span class="sn">1</span>Votre bébé</h2><div class="fld"><div class="fl">Comment s’appelle votre bébé ?</div><input type="text" data-c="str" ${A('set','','name')} value="${esc(s.name||'')}" autocomplete="off" placeholder="Son prénom" aria-label="Prénom du bébé"></div>
  <div class="fld"><div class="fl">Sa date de naissance</div><input type="date" data-c="str" ${A('set','','birth')} value="${esc(s.birth||'')}" max="${today()}" aria-label="Date de naissance"></div>
  ${fieldHTML('set','',s,{k:'sex',t:'one',o:'sexW',l:'Votre bébé est'})}
  <div class="fld"><div class="fl">Une naissance avant terme ? Date prévue de l’accouchement (facultatif)</div><input type="date" data-c="str" ${A('set','','due')} value="${esc(s.due||'')}" aria-label="Date prévue de l’accouchement"></div></div>
  <div class="card"><h2><span class="sn">2</span>Votre quotidien</h2><div class="fld"><div class="fl">Qui s’en occupe au quotidien ? (prénoms, séparés par des virgules)</div><input type="text" data-c="carers" value="${esc(carersTxt())}" placeholder="ex. Léa, Sam, Mamie, Nounou" autocomplete="off" aria-label="Qui s’en occupe au quotidien"></div>
  ${fieldHTML('set','',s,{k:'feedMode',t:'one',o:'feedMode',l:'Côté repas'})}
  ${fieldHTML('set','',s,{k:'accomp',t:'one',o:'accomp',l:'Quelqu’un vous accompagne pour le sommeil de votre bébé ?'})}</div>
- <div class="card"><h2><span class="sn">3</span>Bon à savoir</h2><ul class="wl"><li>C’est une <b>version de test</b> : elle s’améliore grâce à vos retours, et peut encore avoir quelques imperfections.</li><li>Elle vous aide à y voir clair, mais <b>ne remplace pas un avis médical</b>. Au moindre doute, votre médecin ou votre pédiatre reste la bonne personne.</li><li>Vos relevés <b>restent sur votre téléphone</b>. Ils ne partent nulle part sans que vous le décidiez.</li><li>Pensez à faire une <b>sauvegarde</b> de temps en temps (dans Paramètres).</li></ul>
+ <div class="card"><h2><span class="sn">3</span>Bon à savoir</h2><ul class="wl"><li>C’est une <b>version de test</b> : elle s’améliore grâce à vos retours, et peut encore avoir quelques imperfections.</li><li>Elle vous aide à y voir clair, mais <b>ne remplace pas un avis médical</b>. Au moindre doute, votre médecin ou votre pédiatre reste la bonne personne.</li><li>Vos relevés <b>restent sur votre téléphone</b>. Ils ne partent nulle part sans que vous le décidiez.</li><li>Vous êtes plusieurs à vous en occuper ? Le plus simple est de <b>noter sur un seul téléphone</b>. Sinon, vous pourrez réunir vos relevés dans Paramètres → Noter à plusieurs.</li><li>Pensez à faire une <b>sauvegarde</b> de temps en temps (dans Paramètres).</li></ul>
  <button class="chip${s.consent?' on':''}" style="margin-top:6px" data-a="consent">${s.consent?'✓ ':''}C’est noté, ça me va</button></div>
  <button class="btn pri wide" style="min-height:52px;margin-top:4px" data-a="start">C’est parti</button>
+ <button class="btn wide" style="margin-top:10px" data-a="demo">Voir un exemple avant de commencer</button>
  <p class="sub" style="text-align:center;margin:22px 0 8px">Vous êtes spécialiste du sommeil ? <button class="lnk" style="padding:8px 2px;white-space:nowrap" data-a="prowelcome">Cliquez ici</button></p>`;
 }
 function vRO(){
+ if(RO&&RO.demo)return `<h1>Exemple</h1><div class="card"><p>Vous parcourez deux semaines de relevés d’un bébé fictif, Lou, pour découvrir l’application : frise, statistiques, historique, protocole. Rien ne peut être modifié.</p><button class="btn pri wide" data-a="roclose">Quitter l’exemple</button></div>`;
  return `<h1>Lecture seule</h1><div class="card"><p>Vous consultez les relevés ${esc((S.settings.name?deN(S.settings.name):'d’une famille'))}${S.exportedAt?' envoyés le '+esc(new Date(S.exportedAt).toLocaleDateString('fr-FR',{day:'numeric',month:'long'})):''}. Rien ne peut être modifié, et vos propres données ne sont pas touchées.</p><button class="btn pri wide" data-a="roclose">Revenir à mes données</button></div>`;
+}
+/* Exemple : deux semaines de relevés d'un bébé fictif, ouvertes en lecture seule */
+function demoData(){
+ let x=7;const rnd=()=>{x=(x*16807)%2147483647;return (x-1)/2147483646};const r=(a,b)=>a+rnd()*(b-a);
+ const now=Date.now(),M=60000,Hh=36e5,ev=[],days={};let n=0;const id=()=>'demo'+(n++);
+ const d0=new Date();d0.setHours(0,0,0,0);const T0=d0.getTime();const day=i=>T0-i*864e5;
+ const P=['p1','p2'];let side='G';
+ const feed=(t,ctx)=>{if(t>now)return;ev.push({id:id(),type:'feed',t,side,kind:'normale',ctx:ctx||'alim'});side=side==='G'?'D':'G'};
+ const sleep=o=>{if((o.asleepAt??o.accompAt)>now-5*M)return;if(o.wakeAt>now){delete o.wakeAt;delete o.wakeType;delete o.wakeMood}ev.push(Object.assign({id:id(),type:'sleep',outcome:'ok'},o))};
+ for(let i=14;i>=1;i--){ // nuits : du soir du jour -i au matin suivant
+  const p=(14-i)/13,E=day(i),bed=E+19.25*Hh+r(-12,12)*M,who=P[i%2];
+  let acc=bed,asl=acc+(22-12*p+r(-4,4))*M;
+  if(rnd()<0.65-0.5*p){const w=asl+r(22,38)*M;sleep({kind:'coucher',tiredAt:acc-25*M,calmAt:acc-12*M,accompAt:acc,asleepAt:asl,wakeAt:w,methods:['sein'],behav:['agit_yf'],diff:3,person:who,place:'lit',transfers:[{t:asl+8*M,res:'ok'}],wakeType:'spont',wakeCause:'inconnue',nightBehav:['pleurs']});acc=w+12*M;asl=acc+r(10,18)*M;feed(w+2*M,'rendo')}
+  else{acc=bed;}
+  let k=acc===bed?'coucher':'rendo',blk=(3.2+2*p+r(-.3,.3))*Hh;const end=day(i-1)+7*Hh+r(-15,15)*M;const nW=p>0.65?(rnd()<0.5?1:0):(rnd()<0.5?2:1);
+  for(let w=0;w<=nW;w++){
+   const last=w===nW,wk=last?end:Math.min(asl+blk,end-1.5*Hh);
+   sleep(Object.assign({kind:k,accompAt:acc,asleepAt:asl,wakeAt:wk,methods:k==='coucher'?['sein']:['sein'],diff:Math.max(1,Math.round(3-2*p+r(-.5,.5))),person:k==='coucher'?who:P[(i+w)%2],place:'lit',transfers:[{t:asl+r(6,12)*M,res:'ok'}],wakeType:'spont'},k==='coucher'?{tiredAt:acc-25*M,calmAt:acc-12*M,behav:['paisible']}:{},last?{wakeMood:['sourit']}:{nightBehav:['rale','pleurs']}));
+   if(last)break;feed(wk+3*M,'rendo');k='rendo';acc=wk+r(15,25)*M;asl=acc+r(8,15)*M;blk=r(2,2.8)*Hh;
+  }
+ }
+ for(let i=13;i>=0;i--){ // journées
+  const p=(13-i)/13,D=day(i),wake=D+7*Hh;feed(wake+10*M);
+  const n1=wake+(1.75+r(-.1,.1))*Hh;ev.push({id:id(),type:'tired',t:n1-12*M,signs:['baille','yeux']});
+  const fail=rnd()<0.5-0.4*p;
+  if(n1-12*M>now)continue;
+  if(fail){const a=n1+8*M;sleep({kind:'sieste',calmAt:n1-6*M,accompAt:n1,asleepAt:a,methods:['bras'],place:'lit',person:P[i%2],diff:3,transfers:[{t:a+15*M,res:'imm'}],wakeAt:a+15*M,wakeFromTr:true,wakeCause:'transfert'});sleep({kind:'sieste',suite:1,accompAt:a+25*M,asleepAt:a+32*M,wakeAt:a+70*M,methods:['portebb'],place:'portebb',person:P[i%2],diff:2,wakeType:'spont'})}
+  else{const a=n1+(9-4*p)*M;sleep({kind:'sieste',calmAt:n1-6*M,accompAt:n1,asleepAt:a,wakeAt:a+r(40,60)*M,methods:['bras'],place:'lit',person:P[i%2],diff:2,transfers:[{t:a+12*M,res:'ok'}],wakeType:'spont',wakeMood:['calme']})}
+  feed(D+10.25*Hh);
+  const n2=D+12.5*Hh+r(-10,10)*M;sleep({kind:'sieste',accompAt:n2,asleepAt:n2+8*M,wakeAt:n2+r(70,100)*M,methods:['sein'],place:'lit',person:P[(i+1)%2],diff:1,transfers:[{t:n2+18*M,res:'ok'}],wakeType:'spont'});
+  feed(D+14.5*Hh);
+  const n3=D+16.6*Hh+r(-10,10)*M;sleep({kind:'sieste',accompAt:n3,asleepAt:n3+6*M,wakeAt:n3+r(30,45)*M,methods:['autre'],place:'poussette',person:P[i%2],diff:1,wakeType:'spont'});
+  feed(D+18.6*Hh);
+  if(i%4===1)days[dkey(D)]={tags:['promenade'],mood:'sereine'};if(i%5===2)days[dkey(D)]={tags:['visite','stimulante'],mood:'grognon',momFatigue:4};
+ }
+ const b=new Date(T0-158*864e5);
+ const pr=defProtocol();pr.current='p2';pr.phases[0].start=dkey(T0-30*864e5);pr.phases[1].start=dkey(T0-9*864e5);
+ return {schema:SCHEMA,demo:true,exportedAt:null,settings:{name:'Lou',birth:dkey(b.getTime()),sex:'n',feedMode:'sein',carers:[{c:'p1',l:'Alex'},{c:'p2',l:'Sam'}],accomp:'app'},events:ev.filter(e=>(e.t??e.asleepAt??e.accompAt)<=now),days,protocol:pr};
 }
 function roOpen(d){
  if(RO)S=RO.mine;const mine=S;
  const x=Object.assign({},d);x.days=d.days||d.dayContext||{};x.settings=Object.assign({},d.settings||{},{onboarded:true});
- RO={mine};S=migrate(x);S.exportedAt=d.exportedAt||null;ver++;
- tab='today';histSel=null;closeSheet();scrollTo(0,0);toast('Relevés ouverts en lecture seule');
+ RO={mine,demo:!!d.demo};S=migrate(x);S.exportedAt=d.exportedAt||null;ver++;
+ tab='today';histSel=null;closeSheet();scrollTo(0,0);toast(d.demo?'Exemple : bébé fictif, en lecture seule':'Relevés ouverts en lecture seule');
 }
 function roClose(){if(!RO)return;S=RO.mine;RO=null;ver++;closeSheet();tab='set';render();scrollTo(0,0)}
+/* Noter à plusieurs : envoyer ses relevés à un proche, ajouter ceux d'un proche (sans rien effacer) */
+async function shareToFamily(){
+ const nm=(S.settings.name||'bebe').normalize('NFD').replace(/[^\w-]+/g,'').toLowerCase()||'bebe';
+ const name=`releves-${nm}-${dkey(Date.now())}.json`,json=JSON.stringify(S),files=[new File([json],name,{type:'application/json'})];
+ try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:'Relevés de sommeil',text:`Relevés ${deN(S.settings.name||'notre bébé')} : dans l’application, Paramètres → Noter à plusieurs → Ajouter les relevés d’un proche.`});return}}catch(e){if(e&&e.name==='AbortError')return}
+ download(name,json,'application/json');
+}
+function mergeFrom(d){
+ const fill=o=>Object.keys(o).filter(k=>o[k]!=null&&o[k]!==''&&!(Array.isArray(o[k])&&!o[k].length)).length;
+ const gone=new Set([...(S.gone||[]),...(d.gone||[])]);
+ let add=0,upd=0;const by=new Map(S.events.map(e=>[e.id,e]));
+ for(const e of d.events){if(!e||!e.id||gone.has(e.id))continue;const m=by.get(e.id);
+  if(!m){S.events.push(e);add++}
+  else if(JSON.stringify(m)!==JSON.stringify(e)&&fill(e)>fill(m)){Object.assign(m,e);upd++}}
+ const before=S.events.length;S.events=S.events.filter(e=>!gone.has(e.id));const del=before-S.events.length;
+ S.gone=[...gone].slice(-2000);
+ const cs=S.settings.carers||(S.settings.carers=[]);for(const c of ((d.settings||{}).carers||[]))if(c&&c.c&&!cs.some(x=>x.c===c.c))cs.push(cs.some(x=>x.l.toLowerCase()===String(c.l).toLowerCase())?{c:c.c,l:c.l,h:1}:{c:c.c,l:c.l});
+ for(const [k,v] of Object.entries(d.days||{})){const c=S.days[k]||(S.days[k]={});for(const [f,x] of Object.entries(v||{}))if(c[f]==null||c[f]===''||(Array.isArray(c[f])&&!c[f].length))c[f]=x}
+ save();render();
+ toast(add||upd||del?[add?add+' ajouté'+(add>1?'s':''):'',upd?upd+' complété'+(upd>1?'s':''):'',del?del+' supprimé'+(del>1?'s':''):''].filter(Boolean).join(' · '):'Rien de nouveau : vous êtes à jour');
+}
+const famCard=()=>`<div class="card"><h2>Noter à plusieurs</h2><p class="sub" style="margin:0 0 10px">Le plus simple : noter sur un seul téléphone. Sinon, chacun note sur le sien et, une fois par jour, l’un envoie ses relevés à l’autre, qui les ajoute aux siens. Rien n’est écrasé, les doublons sont ignorés.</p><button class="btn pri wide" style="margin-bottom:8px" data-a="tofam">Envoyer mes relevés à un proche</button><label class="btn wide" style="display:grid;place-items:center">Ajouter les relevés d’un proche<input type="file" accept="application/json,.json" data-c="merge" hidden></label></div>`;
 async function shareToPro(){
  const ks=rangeKeys(),nm=(S.settings.name||'bebe').normalize('NFD').replace(/[^\w-]+/g,'').toLowerCase()||'bebe';
  const base=`sommeil-${nm}-${ks[0]}_${ks.at(-1)}`;
@@ -1278,9 +1349,10 @@ function vSet(){
   <p class="sub">Période : ${ks.length>1?'du '+dayLabel(ks[0])+' au '+dayLabel(ks.at(-1)):dayLong(ks[0])}</p>
   <button class="btn pri wide" data-a="copygpt">${CFG.edition==='test'?'Copier le bilan':'Copier le bilan pour l’IA'}</button>
   <div class="g2" style="margin:10px 0 0"><button class="btn" data-a="dl" data-v="txt">Texte</button><button class="btn" data-a="dl" data-v="json">JSON</button><button class="btn" data-a="dl" data-v="csv">CSV événements</button><button class="btn" data-a="dl" data-v="csvd">CSV journées</button></div>
-  <details style="margin-top:10px"><summary>Consigne ajoutée en tête du bilan</summary><textarea data-c="txt" ${A('set','','prompt')} rows="5">${esc(s.prompt)}</textarea></details>
+  ${CFG.edition==='test'?'':`<details style="margin-top:10px"><summary>Consigne ajoutée en tête du bilan</summary><textarea data-c="txt" ${A('set','','prompt')} rows="5">${esc(s.prompt)}</textarea></details>`}
  </div>
- <div class="card"><h2>Sauvegarde automatique</h2>${syOn()?`<p>${SY.err?`<span class="warn">${esc(SY.err)}</span>`:'Active'}<br><span class="sub">Dépôt privé ${esc(SY.repo)} · ${SY.last?'dernière sauvegarde '+(Date.now()-SY.last<MIN?'à l’instant':'il y a '+fmtD(Date.now()-SY.last)):'pas encore de sauvegarde'}${SY.dirty?' · modifications en attente':''}</span></p><div class="g2"><button class="btn pri" data-a="sypush">Sauvegarder maintenant</button><button class="btn" data-a="syrestore">Restaurer</button></div><button class="btn wide danger" style="margin-top:4px" data-a="syoff">Désactiver</button>`:`<p class="sub">Copie automatique des données dans un dépôt GitHub <b>privé</b>, quelques secondes après chaque saisie, dès qu’il y a du réseau.</p><div class="fld"><div class="fl">Dépôt privé (nom/dépôt)</div><input type="text" id="syRepo" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Mailys210/sommeil-donnees" value="${esc(SY.repo||'')}"></div><div class="fld"><div class="fl">Clé d’accès GitHub</div><input type="password" id="syTok" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"></div><button class="btn pri wide" data-a="syon">Activer</button><p class="note">La clé reste sur ce téléphone et n’apparaît dans aucun export.</p>`}</div>
+ ${CFG.edition==='test'?'':`<div class="card"><h2>Sauvegarde automatique</h2>${syOn()?`<p>${SY.err?`<span class="warn">${esc(SY.err)}</span>`:'Active'}<br><span class="sub">Dépôt privé ${esc(SY.repo)} · ${SY.last?'dernière sauvegarde '+(Date.now()-SY.last<MIN?'à l’instant':'il y a '+fmtD(Date.now()-SY.last)):'pas encore de sauvegarde'}${SY.dirty?' · modifications en attente':''}</span></p><div class="g2"><button class="btn pri" data-a="sypush">Sauvegarder maintenant</button><button class="btn" data-a="syrestore">Restaurer</button></div><button class="btn wide danger" style="margin-top:4px" data-a="syoff">Désactiver</button>`:`<p class="sub">Copie automatique des données dans un dépôt GitHub <b>privé</b>, quelques secondes après chaque saisie, dès qu’il y a du réseau.</p><div class="fld"><div class="fl">Dépôt privé (nom/dépôt)</div><input type="text" id="syRepo" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="votre-nom/sommeil-donnees" value="${esc(SY.repo||'')}"></div><div class="fld"><div class="fl">Clé d’accès GitHub</div><input type="password" id="syTok" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"></div><button class="btn pri wide" data-a="syon">Activer</button><p class="note">La clé reste sur ce téléphone et n’apparaît dans aucun export.</p>`}</div>`}
+ ${famCard()}
  <div class="card"><h2>Sauvegarde manuelle (fichier)</h2><p class="sub">${lb==null?'Aucune sauvegarde fichier pour l’instant.':'Dernière sauvegarde fichier il y a '+lb+' jour'+(lb>1?'s':'')+'.'} ${syOn()?'Facultative tant que la sauvegarde automatique est active.':'Pensez à en faire une chaque semaine (fichier JSON à garder dans Fichiers ou iCloud).'}</p>
   <div class="g2"><button class="btn pri" data-a="backup">Sauvegarder</button><label class="btn" style="display:grid;place-items:center">Restaurer<input type="file" accept="application/json,.json" data-c="restore" hidden></label></div></div>
  <div class="card"><h2>Bébé</h2><div class="fld"><div class="fl">Prénom</div><input type="text" data-c="str" ${A('set','','name')} value="${esc(s.name)}"></div><div class="fld"><div class="fl">Date de naissance (pour l’âge dans les bilans)</div><input type="date" data-c="str" ${A('set','','birth')} value="${esc(s.birth)}"></div>${fieldHTML('set','',s,{k:'sex',t:'one',o:'sexW',l:'Votre bébé est'})}<div class="fld"><div class="fl">Qui s’en occupe au quotidien ? (prénoms, séparés par des virgules)</div><input type="text" data-c="carers" value="${esc(carersTxt())}" placeholder="ex. Léa, Sam, Mamie, Nounou" autocomplete="off" aria-label="Personnes qui accompagnent le bébé"></div>${fieldHTML('set','',s,{k:'feedMode',t:'one',o:'feedMode',l:'Alimentation'})}<div class="fld"><div class="fl">Une naissance avant terme ? Date prévue de l’accouchement (facultatif, pour l’âge corrigé)</div><input type="date" data-c="str" ${A('set','','due')} value="${esc(s.due||'')}" aria-label="Date du terme prévu"></div></div>
@@ -1298,7 +1370,7 @@ function vSet(){
  <div class="fld" style="margin:0"><div class="fl">Assistant utilisé</div><div class="chips">${[['claude','Claude'],['chatgpt','ChatGPT']].map(([v,l])=>`<button class="chip${(s.aiApp||'claude')===v?' on':''}" data-a="aiapp" data-v="${v}">${l}</button>`).join('')}</div></div></div>${CFG.ai?'':'-->'}
  <div class="card"><h2>Affichage</h2>${fieldHTML('set','',s,{k:'theme',t:'one',o:'theme',l:'Mode sombre'})}${s.theme==='hour'?`<div class="g2"><label class="fl">Sombre à partir de<input type="time" data-c="str" ${A('set','','darkFrom')} value="${esc(s.darkFrom)}"></label><label class="fl">Clair à partir de<input type="time" data-c="str" ${A('set','','darkTo')} value="${esc(s.darkTo)}"></label></div>`:''}<p class="note">Actuellement : mode ${isDark()?'sombre':'clair'}.</p></div>
  <div class="card"><h2>Données</h2><p class="sub">${S.events.length} événements enregistrés. Stockage ${storageOK?'actif':'indisponible'} sur cet appareil.</p><button class="btn danger wide" data-a="wipe">Effacer toutes les données</button></div>${roCard()}<div style="display:none"></div>
- <p class="note" style="text-align:center">Journal de sommeil · ${CFG.edition==='test'?'version test '+TESTV:'version 19'} · format de données ${SCHEMA}</p>`;
+ <p class="note" style="text-align:center">Journal de sommeil · ${CFG.edition==='test'?'version test '+TESTV:'version 22'} · format de données ${SCHEMA}</p>`;
 }
 O.theme=[['hour','Selon l’heure'],['system','Comme l’iPhone'],['light','Toujours clair'],['dark','Toujours sombre']];
 
@@ -1319,7 +1391,7 @@ function csvEvents(keys){
  return '﻿'+[cols.join(';'),...rows.map(r=>cols.map(c=>csvCell(r[c])).join(';'))].join('\r\n');
 }
 function dayRow(ds){
- return {jour:ds.J,siestes:ds.napN,sommeil_diurne_min:mins(ds.napTotal),siestes_duree_inconnue:ds.napUnknown,debut_coucher:ds.bedStart!=null?fmtT(ds.bedStart):'',endormissement_soir:ds.firstAsleep!=null?fmtT(ds.firstAsleep):'',premier_sommeil_lit:ds.firstBed!=null?fmtT(ds.firstBed):'',debut_bloc_principal:ds.mainStart!=null?fmtT(ds.mainStart):'',bloc_principal_min:mins(ds.mainDur),premier_bloc_min:mins(ds.firstDur),faux_departs:ds.hasNight?ds.fsCount:'',faux_departs_transfert:ds.fsTr,faux_departs_sieste:ds.napFs,eveils_nocturnes:ds.hasNight?ds.wakes.length:'',eveils_duree_min:mins(sum(ds.wakes.map(w=>w.dur))),micro_reveils:ds.micro,fin_nuit:ds.nightEnd!=null?fmtT(ds.nightEnd):'',sommeil_nocturne_min:ds.hasNight?mins(ds.nightTotal):'',total_24h_min:ds.hasDay||ds.hasNight?mins(ds.napTotal+ds.nightTotal):'',temps_eveil_min:ds.wws.map(w=>mins(w.ww)).filter(x=>x!=='').join(' '),difficulte_moy:ds.diffs.length?r1(avg(ds.diffs)):'',transferts:ds.trN,transferts_reussis:ds.trOk,tetees_jour:ds.feedsDay,tetees_nuit:ds.feedsNight,contexte:(ds.ctx.tags||[]).map(t=>lab('ctxTags',t)).join(', '),humeur:lab('mood',ds.ctx.mood),fatigue_maman:ds.ctx.momFatigue??'',commentaire:ds.ctx.notes||''};
+ return {jour:ds.J,siestes:ds.napN,sommeil_diurne_min:mins(ds.napTotal),siestes_duree_inconnue:ds.napUnknown,debut_coucher:ds.bedStart!=null?fmtT(ds.bedStart):'',endormissement_soir:ds.firstAsleep!=null?fmtT(ds.firstAsleep):'',premier_sommeil_lit:ds.firstBed!=null?fmtT(ds.firstBed):'',debut_bloc_principal:ds.mainStart!=null?fmtT(ds.mainStart):'',bloc_principal_min:mins(ds.mainDur),premier_bloc_min:mins(ds.firstDur),faux_departs:ds.hasNight?ds.fsCount:'',faux_departs_transfert:ds.fsTr,faux_departs_sieste:ds.napFs,eveils_nocturnes:ds.hasNight?ds.wakes.length:'',eveils_duree_min:mins(sum(ds.wakes.map(w=>w.dur))),micro_reveils:ds.micro,fin_nuit:ds.nightEnd!=null?fmtT(ds.nightEnd):'',sommeil_nocturne_min:ds.hasNight?mins(ds.nightTotal):'',total_24h_min:ds.hasDay||ds.hasNight?mins(ds.napTotal+ds.nightTotal):'',temps_eveil_min:ds.wws.map(w=>mins(w.ww)).filter(x=>x!=='').join(' '),difficulte_moy:ds.diffs.length?r1(avg(ds.diffs)):'',transferts:ds.trN,transferts_reussis:ds.trOk,tetees_jour:ds.feedsDay,tetees_nuit:ds.feedsNight,contexte:(ds.ctx.tags||[]).map(t=>lab('ctxTags',t)).join(', '),humeur:lab('mood',ds.ctx.mood),fatigue_parent:ds.ctx.momFatigue??'',commentaire:ds.ctx.notes||''};
 }
 function csvDays(keys){const rows=keys.map(k=>dayRow(dayStats(k)));const cols=Object.keys(rows[0]);return '﻿'+[cols.join(';'),...rows.map(r=>cols.map(c=>csvCell(r[c])).join(';'))].join('\r\n')}
 function jsonExport(keys){
@@ -1328,7 +1400,7 @@ function jsonExport(keys){
 }
 function textExport(keys){
  const s=S.settings,ps=periodStats(keys),pr=S.protocol,cur=pr.phases.find(p=>p.id===pr.current);
- const L=[];const age=ageTxt();const pm=arguments.length>1?arguments[1]:s.prompt;
+ const L=[];const age=ageTxt();const pm=arguments.length>1?arguments[1]:(CFG.edition==='test'?'':s.prompt);
  if(pm)L.push(pm,'');
  L.push(`# Journal de sommeil — ${s.name||'Bébé'}`);
  if(age)L.push(`Âge : ${age}`);
@@ -1368,7 +1440,7 @@ function textExport(keys){
    if(e.diff)d.push(`difficulté ${e.diff}/5`);
    if(e.place)d.push('lieu : '+lab('place',e.place).toLowerCase());
    if(e.suite)d.unshift('reprise après un transfert raté (même sieste)');
-   (e.transfers||[]).forEach((t,i)=>d.push(`transfert ${i+1} à ${fmtT(t.t)}${t.res?' : '+lab('tres',t.res).toLowerCase():''}${t.res==='imm'||t.res==='diff'?' (TRANSFERT RATÉ)':''}${t.wakeAt?' (réveil '+fmtT(t.wakeAt)+')':''}${t.inter===1?', intervention nécessaire':''}`));
+   (e.transfers||[]).forEach((t,i)=>d.push(`transfert ${i+1} à ${fmtT(t.t)}${t.res?' : '+lab('tres',t.res).toLowerCase()+(t.how?' ('+lab('resume',t.how).toLowerCase()+')':''):''}${t.res==='imm'||t.res==='diff'?' (TRANSFERT RATÉ)':t.res==='back'?' (transfert raté, sommeil poursuivi)':''}${t.wakeAt?' (réveil '+fmtT(t.wakeAt)+')':''}${t.inter===1?', intervention nécessaire':''}`));
    if(e.wakeAt!=null)d.push(`réveil ${e.wakeAtEst?'≈':''}${fmtT(e.wakeAt)}${e.wakeType?' '+lab('wakeType',e.wakeType).toLowerCase():''}`);
    else if(isOpen(e))d.push('toujours endormie au moment de l’export');else if(e.outcome!=='abandon')d.push('heure de réveil non renseignée');
    const wb=[labs('nightBehav',e.nightBehav),lab('eyes',e.eyes),labs('wakeMood',e.wakeMood)].filter(Boolean).join(', ');if(wb)d.push('au réveil : '+wb.toLowerCase());
@@ -1426,7 +1498,7 @@ function render(){
  document.documentElement.style.setProperty('--nt',TABS.length);document.body.classList.toggle('ro',!!RO);document.body.classList.toggle('welcome',!S.settings.onboarded);
  $('#nav').innerHTML=TABS.map(([k,l])=>`<button class="${tab===k?'on':''}" data-a="tab" data-v="${k}" aria-label="${l}"${tab===k?' aria-current="page"':''}><span class="ic">${ic(k)}</span><span>${l}</span></button>`).join('');
  const v=!S.settings.onboarded?vWelcome:RO&&tab==='set'?vRO:{today:vToday,hist:vHist,stats:vStats,proto:vProto,mem:vMem,set:vSet}[tab];
- $('#robar').innerHTML=RO?`<span>Lecture seule · relevés ${esc((S.settings.name?deN(S.settings.name):'d’une famille'))}</span><button class="btn sm" data-a="roclose">Fermer</button>`:'';
+ $('#robar').innerHTML=RO?`<span>${RO.demo?'Exemple · bébé fictif, lecture seule':'Lecture seule · relevés '+esc((S.settings.name?deN(S.settings.name):'d’une famille'))}</span><button class="btn sm" data-a="roclose">Fermer</button>`:'';
  try{$('#view').innerHTML=gx(v())}catch(err){console.error(err);$('#view').innerHTML=`<h1>Oups</h1><p class="warn">Erreur d’affichage : ${esc(err.message)}</p><p class="sub">Vos données sont intactes. Exportez une sauvegarde depuis Paramètres si le problème persiste.</p>`}
  miniBar();if(tab==='mem')hydrate($('#view'));
  const ds=$('#dstrip .dchip.on');if(ds){const st=ds.parentElement;st.scrollLeft=ds.offsetLeft-st.clientWidth/2+ds.clientWidth/2}
@@ -1444,12 +1516,14 @@ function getObj(o,id){
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-a]');if(!b||!b.dataset.a)return;
  const d=b.dataset,a=d.a;
- if(RO&&(d.o||(b.closest('#shB')&&a!=='close')||['q','add','del','fiadd','phcur','wipe','restore','backup','undo','aisnooze','resleep','obsadd','obsdel','trdel','tradd','syon','syoff','consent','start'].includes(a))){toast('Lecture seule : rien ne peut être modifié');return}
+ if(RO&&(d.o||(b.closest('#shB')&&a!=='close')||['q','add','del','fiadd','phcur','wipe','restore','backup','undo','aisnooze','resleep','obsadd','obsdel','trdel','tradd','syon','syoff','consent','start','tofam'].includes(a))){toast('Lecture seule : rien ne peut être modifié');return}
  const obj=d.o?getObj(d.o,d.id):null;
  switch(a){
+  case 'demo':closeDialog();roOpen(demoData());render();return;
   case 'prowelcome':showDialog(`<p style="margin-bottom:4px"><b>Espace spécialiste</b></p><p class="sub" style="margin:0 0 12px">Ouvrez le fichier .json qu’une famille vous a envoyé : vous verrez ses relevés, sa frise et ses statistiques, en lecture seule. Rien d’autre à remplir.</p><label class="btn pri wide" style="display:grid;place-items:center;margin-bottom:8px">Ouvrir les relevés d’une famille<input type="file" accept=".json,application/json" data-c="proopen" style="display:none"></label><button class="btn wide" data-a="dlgno">Fermer</button>`);return;
   case 'consent':S.settings.consent=!S.settings.consent;save();render();return;
   case 'start':{const s=S.settings;if(!s.name||!s.name.trim()){toast('Il manque juste le prénom de votre bébé');return}if(!s.consent){toast('Un petit coup d’œil à « Bon à savoir » avant de commencer');return}s.onboarded=true;save();tab='today';render();scrollTo(0,0);return}
+  case 'tofam':shareToFamily();return;
   case 'topro':closeDialog();shareToPro();return;
   case 'procontact':proDialog();return;
   case 'roclose':roClose();return;
@@ -1475,8 +1549,8 @@ document.addEventListener('click',ev=>{
   case 'ailinkdel':S.settings.aiLink='';save();render();return;
   case 'aiqgo':{const q=($('#aiqt')||{}).value||'';if(!q.trim())return;closeDialog();aiGo('q',q.trim());return}
   case 'del':{if(ed&&ed.fi){const f=S.firsts.find(x=>x.id===ed.id);ask('Supprimer ce souvenir et ses photos ou vidéos ?','Supprimer',()=>{S.firsts=S.firsts.filter(x=>x!==f);for(const m of (f&&f.media)||[])MDB.del(m.id).catch(()=>{});save();ed=null;closeSheet();toast('Souvenir supprimé')});return}
-   const e=byId(ed.id);ask('Supprimer cet événement ?','Supprimer',()=>{S.events=S.events.filter(x=>x!==e);lastDeleted=e;save();closeSheet();toast('Événement supprimé',true)});return}
-  case 'undo':if(lastDeleted){S.events.push(lastDeleted);lastDeleted=null;save();render();toast('Restauré')}return;
+   const e=byId(ed.id);ask('Supprimer cet événement ?','Supprimer',()=>{S.events=S.events.filter(x=>x!==e);lastDeleted=e;S.gone=(S.gone||[]).concat(e.id).slice(-2000);save();closeSheet();toast('Événement supprimé',true)});return}
+  case 'undo':if(lastDeleted){S.events.push(lastDeleted);S.gone=(S.gone||[]).filter(x=>x!==lastDeleted.id);lastDeleted=null;save();render();toast('Restauré')}return;
   case 'dlgno':closeDialog();dlgCb=null;return;
   case 'dlgyes':{const cb=dlgCb;dlgCb=null;closeDialog();cb&&cb();return}
   case 'dlgok':closeDialog();return;
@@ -1538,6 +1612,9 @@ document.addEventListener('change',ev=>{
  if(c==='ailink'){S.settings.aiLink=el.value.trim();save();render();return}
  if(c==='fimedia'){const fs=[...el.files];el.value='';if(fs.length)fiAddFiles(el.dataset.id,fs);return}
  if(c==='pfrom'||c==='pto'){P[c==='pfrom'?'from':'to']=el.value;render();return}
+ if(c==='merge'){const f=el.files[0];el.value='';if(!f)return;f.text().then(t=>{let d;try{d=JSON.parse(t)}catch(e){toast('Fichier illisible');return}if(!d||!Array.isArray(d.events)){toast('Ce fichier n’est pas un relevé de l’application');return}
+  const a=(S.settings.name||'').trim().toLowerCase(),b=((d.settings||{}).name||'').trim().toLowerCase();
+  if(a&&b&&a!==b)ask(`Ces relevés sont ceux de ${(d.settings||{}).name}, pas de ${S.settings.name}. Les ajouter quand même ?`,'Ajouter',()=>mergeFrom(d));else mergeFrom(d)});return}
  if(c==='restore'){const f=el.files[0];if(!f)return;f.text().then(t=>{let d;try{d=JSON.parse(t)}catch(e){toast('Fichier illisible');return}if(!d||!Array.isArray(d.events)){toast('Ce fichier n’est pas une sauvegarde du journal');return}
   ask(`Remplacer les données actuelles par cette sauvegarde (${d.events.length} événements) ?`,'Restaurer',()=>{S=migrate(d);save();render();toast('Sauvegarde restaurée')})});el.value='';return}
  const obj=getObj(el.dataset.o,el.dataset.id);if(!obj)return;
